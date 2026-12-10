@@ -8,6 +8,7 @@ import { receipts, ReceiptIndex } from "../custody/receipts.js";
 import { hash } from "../wire/frame.js";
 import { collectBooks, evidence, readJson } from "../wire/intake-files.js";
 import { receivingPlan } from "./receiving.js";
+import { pendingEvidence, weighingGaps } from "./weighing.js";
 
 export interface Inputs {
   catalog: string;
@@ -26,9 +27,13 @@ export async function preview(input: Inputs, cutoff: number) {
   ]);
   const scope = catalog(catalogInput);
   const findings = inspect(scope, source.books, new ReceiptIndex(receipts(receiptInput), cutoff), cutoff, source.faults);
+  const weighing = weighingGaps(planInput, scope, findings.checked);
+  const pending = pendingEvidence(findings.checked, weighing);
   return { format: "loan-handoff/1", edition: scope.edition, cutoff,
     inputs: { catalog: digest(catalogInput), receipts: digest(receiptInput), plan: digest(planInput) },
-    streams: source.stamps, ...findings, schedule: receivingPlan(planInput, scope, findings.checked, cutoff) };
+    ...(scope.scale ? { scale: { scale: scope.scale.scale, maximumMass: scope.scale.maximumMass } } : {}),
+    streams: source.stamps, ...findings, pending,
+    schedule: receivingPlan(planInput, scope, findings.checked, cutoff, pending) };
 }
 
 type Report = Awaited<ReturnType<typeof preview>>;
@@ -64,13 +69,20 @@ export async function archived(file: string): Promise<Envelope> {
   const value = fields(await readJson(file), ["report", "checksum"], "archived envelope");
   const checksum = sha(value.checksum, "report checksum");
   const report = fields(value.report, ["format", "edition", "cutoff", "inputs", "streams", "checked",
-    "other", "faults", "schedule"], "archived report");
+    "other", "faults", "pending", "schedule", "scale"], "archived report");
   if (report.format !== "loan-handoff/1" || digest(report) !== checksum ||
       !Array.isArray(report.streams) || !Array.isArray(report.checked) || !Array.isArray(report.schedule)) {
     throw new Error("archive payload or checksum does not match");
   }
   natural(report.cutoff, "archived minute");
-  return { report: report as unknown as Report, checksum };
+  // Reports issued before weighing was modelled carry no pending list. The
+  // checksum above still covers the bytes exactly as signed; the returned view
+  // simply adds the empty list so callers need no special case.
+  const frozen = report.pending === undefined ? { ...report, pending: [] } : report;
+  if (!Array.isArray(frozen.pending)) {
+    throw new Error("archive payload or checksum does not match");
+  }
+  return { report: frozen as unknown as Report, checksum };
 }
 
 export async function verify(input: Inputs, file: string) {

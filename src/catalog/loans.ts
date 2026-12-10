@@ -31,11 +31,23 @@ export interface Facility {
   windows: Interval[];
 }
 
+/**
+ * The one certified bench shared by every receiving bay. Weighing a crate is
+ * what turns the lender's declared mass into a receipt the receiver can keep,
+ * so a handed-off crate occupies the bench for its whole receiving slot.
+ */
+export interface Scale {
+  scale: string;
+  maximumMass: number;
+  steps: string[];
+}
+
 export interface Catalog {
   edition: string;
   loans: Map<string, Loan>;
   crates: Map<string, Crate>;
   facilities: Map<string, Facility>;
+  scale?: Scale;
 }
 
 function objectPolicy(raw: unknown): ObjectPolicy {
@@ -78,14 +90,25 @@ function facility(raw: unknown): Facility {
     maximumMass: positive(row.maximumMass, "maximum receiving mass"), windows };
 }
 
+function scale(raw: unknown): Scale {
+  const row = fields(raw, ["scale", "maximumMass", "steps"], "scale");
+  const steps = list(row.steps, 24, value => id(value, "weighing step"));
+  if (steps.length === 0) {
+    throw new Error("scale without designated steps");
+  }
+  unique(steps, value => value, "weighing step");
+  return { scale: id(row.scale, "scale"), maximumMass: positive(row.maximumMass, "scale capacity"), steps };
+}
+
 export function catalog(raw: unknown): Catalog {
-  const row = fields(raw, ["version", "edition", "loans", "crates", "facilities"], "loan catalog");
+  const row = fields(raw, ["version", "edition", "loans", "crates", "facilities", "scale"], "loan catalog");
   if (row.version !== 1) {
     throw new Error("unsupported catalog version");
   }
   const loans = unique(list(row.loans, 1000, loan), item => item.book, "book");
   const crates = unique(list(row.crates, 3000, crate), item => item.crate, "crate");
   const facilities = unique(list(row.facilities, 250, facility), item => item.bay, "bay");
+  const bench = row.scale === undefined ? undefined : scale(row.scale);
   const objectOwners = new Map<string, string>();
   for (const item of loans.values()) {
     for (const policy of item.pieces) {
@@ -99,5 +122,6 @@ export function catalog(raw: unknown): Catalog {
       }
     }
   }
-  return { edition: id(row.edition, "edition"), loans, crates, facilities };
+  return { edition: id(row.edition, "edition"), loans, crates, facilities,
+    ...(bench ? { scale: bench } : {}) };
 }

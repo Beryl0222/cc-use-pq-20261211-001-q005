@@ -51,6 +51,28 @@ export function catalog() {
   };
 }
 
+/**
+ * The same halls, but with the one certified bench every crate passes over.
+ * Certificates are designated in three steps, so a record missing any of them
+ * stays pending instead of being usable.
+ */
+export function scaled() {
+  const value = catalog();
+  return { ...value, scale: { scale: "Bench", maximumMass: 2000, steps: ["empty", "loaded", "sealed"] } };
+}
+
+/** The designated three-step certificate for one crate on the shared bench. */
+export function weighing(book: string, crate: string, proof: string, mass: number, scale = "Bench") {
+  return {
+    book, crate, scale, proof, mass,
+    steps: [
+      { step: "empty", minute: 46 },
+      { step: "loaded", minute: 47 },
+      { step: "sealed", minute: 48 },
+    ],
+  };
+}
+
 export function plan() {
   return {
     requests: [
@@ -66,6 +88,11 @@ export function plan() {
     ],
     unavailable: [],
   };
+}
+
+/** A receiving plan that also carries the certified weighing records. */
+export function withWeighing(spec: ReturnType<typeof plan>, records: unknown[]) {
+  return { ...spec, weighing: records };
 }
 
 export function receipt(receipt: string, book: string, crate: string, seal: string, proof: string) {

@@ -27,6 +27,30 @@ function slots(value: unknown) {
   return { bookings, handoff: sha(input.handoff, "handoff digest"), minute: natural(input.minute, "ledger minute") };
 }
 
+/**
+ * Every handed-off crate is weighed on the one certified bench, whichever bay
+ * it is delivered to. Two books promised overlapping slots therefore claim the
+ * same bench at the same time. Bookings that were already carried out keep
+ * their own row and stay exactly as recorded here; this list only exposes the
+ * simultaneous claim so it can be resolved.
+ */
+function scaleConflicts(bookings: readonly BayRow[]) {
+  const conflicts: Array<{ books: string[]; bays: string[]; from: number; to: number }> = [];
+  for (let left = 0; left < bookings.length; left++) {
+    for (let right = left + 1; right < bookings.length; right++) {
+      const a = bookings[left];
+      const b = bookings[right];
+      if (a.book === b.book || !(a.from < b.to && b.from < a.to)) {
+        continue;
+      }
+      conflicts.push({ books: [a.book, b.book].sort(order), bays: [...new Set([a.bay, b.bay])].sort(order),
+        from: Math.max(a.from, b.from), to: Math.min(a.to, b.to) });
+    }
+  }
+  return conflicts.sort((a, b) => a.from - b.from || a.to - b.to ||
+    order(a.books.join("/"), b.books.join("/")));
+}
+
 export async function reconcileLedger(source: string, ledger: string) {
   const [issued, received] = await Promise.all([archived(source), readJson(ledger)]);
   const supplied = slots(received);
@@ -65,7 +89,8 @@ export async function reconcileLedger(source: string, ledger: string) {
     }
   }
   return { format: "receiving-ledger/1", handoff: supplied.handoff, examinedAt: supplied.minute,
-    received: hash(canonical(received)), rows, parallel };
+    received: hash(canonical(received)), rows, parallel,
+    scale: issued.report.scale ? scaleConflicts(supplied.bookings) : [] };
 }
 
 export async function documentLedger(source: string, ledger: string, destination: string) {
