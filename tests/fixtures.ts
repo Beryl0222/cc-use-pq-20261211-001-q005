@@ -44,10 +44,11 @@ export function catalog() {
       { crate: "BoxE", seal: "TieE", owner: "East", capacity: 700 },
     ],
     facilities: [
-      { owner: "Atrium", bay: "Main", maximumMass: 2000, windows: [{ from: 45, to: 110 }] },
-      { owner: "Atrium", bay: "Small", maximumMass: 700, windows: [{ from: 45, to: 110 }] },
+      { owner: "Atrium", bay: "Main", maximumMass: 2000, scale: "Bench", windows: [{ from: 45, to: 110 }] },
+      { owner: "Atrium", bay: "Small", maximumMass: 700, scale: "Bench", windows: [{ from: 45, to: 110 }] },
       { owner: "Another", bay: "Outside", maximumMass: 4000, windows: [{ from: 10, to: 100 }] },
     ],
+    scales: [{ scale: "Bench", maximumMass: 1600 }],
   };
 }
 
@@ -63,6 +64,10 @@ export function plan() {
         { bay: "Main", from: 59, to: 71 },
         { bay: "Main", from: 63, to: 75 },
       ] },
+    ],
+    weighings: [
+      { book: "Slate", crate: "BoxN", scale: "Bench", receipt: "WeighSlate" },
+      { book: "Stamp", crate: "BoxE", scale: "Bench", receipt: "WeighStamp" },
     ],
     unavailable: [],
   };

@@ -15,9 +15,15 @@ function compact(item: Record) {
 
 function indexed(archive: History) {
   const schedule = new Map(archive.report.schedule.map(item => [item.book, item]));
+  const weighing = new Map<string, unknown[]>();
+  for (const step of archive.report.weighing.steps) {
+    weighing.set(step.book, [...(weighing.get(step.book) ?? []),
+      [step.crate, step.scale, step.state, step.receipt ?? null]]);
+  }
   return new Map(archive.report.checked.map(item => [item.book, {
     findings: compact(item),
     scheduled: schedule.get(item.book)?.chosen ?? null,
+    weighing: weighing.get(item.book) ?? [],
   }]));
 }
 
@@ -49,6 +55,9 @@ export async function compareHandoffs(before: string, after: string) {
     }
     if (canonical(prior.scheduled) !== canonical(detail.scheduled)) {
       changed.push("calendar");
+    }
+    if (canonical(prior.weighing) !== canonical(detail.weighing)) {
+      changed.push("weighing");
     }
     return { book, state: changed.length > 0 ? "changed" : "same", changed, prior, detail };
   });

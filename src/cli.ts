@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { archived, issue, preview, trace, verify, type Inputs } from "./dispatch/archive.js";
 import { conditionLog, saveCondition } from "./custody/condition-log.js";
 import { issueUnloading, unloading, verifyUnloading } from "./custody/unloading.js";
+import { issueWeighing, verifyWeighing, weighing } from "./custody/weighing.js";
 import { documentLedger, reconcileLedger } from "./dispatch/ledger.js";
 import { compareHandoffs } from "./dispatch/revisions.js";
 import { id, natural } from "./catalog/schema.js";
@@ -88,6 +89,23 @@ async function main(argv: string[]) {
     }
     ensureEmpty(args);
     return unloading(report, receipts, cutoff);
+  }
+  if (["weighing", "issue-weighing", "verify-weighing"].includes(action)) {
+    const report = resolve(take(args, "--report"));
+    const receipts = resolve(take(args, "--receipts"));
+    if (action === "verify-weighing") {
+      const destination = resolve(take(args, "--out"));
+      ensureEmpty(args);
+      return verifyWeighing(report, receipts, destination);
+    }
+    const cutoff = number(take(args, "--at"), "weighing cutoff");
+    if (action === "issue-weighing") {
+      const destination = resolve(take(args, "--out"));
+      ensureEmpty(args);
+      return issueWeighing(report, receipts, cutoff, destination);
+    }
+    ensureEmpty(args);
+    return weighing(report, receipts, cutoff);
   }
   if (action === "ledger" || action === "issue-ledger") {
     const report = resolve(take(args, "--report"));

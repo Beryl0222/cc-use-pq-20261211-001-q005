@@ -28,7 +28,13 @@ export interface Facility {
   owner: string;
   bay: string;
   maximumMass: number;
+  scale?: string;
   windows: Interval[];
+}
+
+export interface Scale {
+  scale: string;
+  maximumMass: number;
 }
 
 export interface Catalog {
@@ -36,6 +42,7 @@ export interface Catalog {
   loans: Map<string, Loan>;
   crates: Map<string, Crate>;
   facilities: Map<string, Facility>;
+  scales: Map<string, Scale>;
 }
 
 function objectPolicy(raw: unknown): ObjectPolicy {
@@ -64,7 +71,7 @@ function crate(raw: unknown): Crate {
 }
 
 function facility(raw: unknown): Facility {
-  const row = fields(raw, ["owner", "bay", "maximumMass", "windows"], "bay");
+  const row = fields(raw, ["owner", "bay", "maximumMass", "scale", "windows"], "bay");
   const windows = list(row.windows, 500, raw => {
     const value = fields(raw, ["from", "to"], "availability");
     return interval(value.from, value.to, "availability");
@@ -75,17 +82,29 @@ function facility(raw: unknown): Facility {
     }
   }
   return { owner: id(row.owner, "owner"), bay: id(row.bay, "bay"),
-    maximumMass: positive(row.maximumMass, "maximum receiving mass"), windows };
+    maximumMass: positive(row.maximumMass, "maximum receiving mass"),
+    scale: row.scale === undefined ? undefined : id(row.scale, "bay scale"), windows };
+}
+
+function scale(raw: unknown): Scale {
+  const row = fields(raw, ["scale", "maximumMass"], "scale");
+  return { scale: id(row.scale, "scale"), maximumMass: positive(row.maximumMass, "scale capacity") };
 }
 
 export function catalog(raw: unknown): Catalog {
-  const row = fields(raw, ["version", "edition", "loans", "crates", "facilities"], "loan catalog");
+  const row = fields(raw, ["version", "edition", "loans", "crates", "facilities", "scales"], "loan catalog");
   if (row.version !== 1) {
     throw new Error("unsupported catalog version");
   }
   const loans = unique(list(row.loans, 1000, loan), item => item.book, "book");
   const crates = unique(list(row.crates, 3000, crate), item => item.crate, "crate");
   const facilities = unique(list(row.facilities, 250, facility), item => item.bay, "bay");
+  const scales = unique(list(row.scales ?? [], 250, scale), item => item.scale, "scale");
+  for (const item of facilities.values()) {
+    if (item.scale !== undefined && !scales.has(item.scale)) {
+      throw new Error("bay names an unregistered scale");
+    }
+  }
   const objectOwners = new Map<string, string>();
   for (const item of loans.values()) {
     for (const policy of item.pieces) {
@@ -99,5 +118,5 @@ export function catalog(raw: unknown): Catalog {
       }
     }
   }
-  return { edition: id(row.edition, "edition"), loans, crates, facilities };
+  return { edition: id(row.edition, "edition"), loans, crates, facilities, scales };
 }

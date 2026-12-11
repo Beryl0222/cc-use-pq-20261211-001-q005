@@ -7,7 +7,7 @@ import { inspect } from "../custody/inspection.js";
 import { receipts, ReceiptIndex } from "../custody/receipts.js";
 import { hash } from "../wire/frame.js";
 import { collectBooks, evidence, readJson } from "../wire/intake-files.js";
-import { receivingPlan } from "./receiving.js";
+import { receivingPlan, weighingReview } from "./receiving.js";
 
 export interface Inputs {
   catalog: string;
@@ -26,9 +26,11 @@ export async function preview(input: Inputs, cutoff: number) {
   ]);
   const scope = catalog(catalogInput);
   const findings = inspect(scope, source.books, new ReceiptIndex(receipts(receiptInput), cutoff), cutoff, source.faults);
+  const schedule = receivingPlan(planInput, scope, findings.checked, cutoff);
   return { format: "loan-handoff/1", edition: scope.edition, cutoff,
     inputs: { catalog: digest(catalogInput), receipts: digest(receiptInput), plan: digest(planInput) },
-    streams: source.stamps, ...findings, schedule: receivingPlan(planInput, scope, findings.checked, cutoff) };
+    streams: source.stamps, ...findings, schedule,
+    weighing: weighingReview(planInput, scope, findings.checked, schedule) };
 }
 
 type Report = Awaited<ReturnType<typeof preview>>;
@@ -64,9 +66,11 @@ export async function archived(file: string): Promise<Envelope> {
   const value = fields(await readJson(file), ["report", "checksum"], "archived envelope");
   const checksum = sha(value.checksum, "report checksum");
   const report = fields(value.report, ["format", "edition", "cutoff", "inputs", "streams", "checked",
-    "other", "faults", "schedule"], "archived report");
+    "other", "faults", "schedule", "weighing"], "archived report");
+  const weighing = fields(report.weighing, ["steps", "pending"], "archived weighing review");
   if (report.format !== "loan-handoff/1" || digest(report) !== checksum ||
-      !Array.isArray(report.streams) || !Array.isArray(report.checked) || !Array.isArray(report.schedule)) {
+      !Array.isArray(report.streams) || !Array.isArray(report.checked) || !Array.isArray(report.schedule) ||
+      !Array.isArray(weighing.steps) || !Array.isArray(weighing.pending)) {
     throw new Error("archive payload or checksum does not match");
   }
   natural(report.cutoff, "archived minute");
